@@ -6850,8 +6850,14 @@ public class WifiServiceImpl extends IWifiManager.Stub {
             throw new NullPointerException("Package name should not be null");
         }
 
-        // Check on permission to make this call
-        mContext.enforceCallingOrSelfPermission(android.Manifest.permission.WAKE_LOCK, null);
+        // Check on permission to make this call.
+        // GraphiumOS: WAKE_LOCK can be revoked by the user. Refuse the lock quietly instead of
+        // throwing, so that apps that hold the permission at install time don't crash.
+        if (!hasWakeLockPermission()) {
+            mLog.info("acquireWifiLock: WAKE_LOCK not granted, uid=%")
+                    .c(Binder.getCallingUid()).flush();
+            return false;
+        }
 
         // If no UID is provided in worksource, use the calling UID
         boolean emptyWsProvided = (ws == null || ws.isEmpty());
@@ -6905,12 +6911,19 @@ public class WifiServiceImpl extends IWifiManager.Stub {
                 TAG + "#updateWifiLockWorkSource");
     }
 
+    private boolean hasWakeLockPermission() {
+        return mContext.checkCallingOrSelfPermission(android.Manifest.permission.WAKE_LOCK)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
     @Override
     public boolean releaseWifiLock(IBinder binder) {
         mLog.info("releaseWifiLock uid=%").c(Binder.getCallingUid()).flush();
 
-        // Check on permission to make this call
-        mContext.enforceCallingOrSelfPermission(android.Manifest.permission.WAKE_LOCK, null);
+        // Check on permission to make this call, see acquireWifiLock()
+        if (!hasWakeLockPermission()) {
+            return false;
+        }
 
         return mWifiThreadRunner.call(() ->
                 mWifiLockManager.releaseWifiLock(binder), false,
